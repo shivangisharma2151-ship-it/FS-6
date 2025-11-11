@@ -1,0 +1,155 @@
+/********************************************************************************************
+ 🔒 SECURE BANKING API WITH JWT AUTHENTICATION
+********************************************************************************************/
+
+/*
+📦 Install dependencies:
+npm install express body-parser jsonwebtoken bcrypt
+*/
+
+import express from "express";
+import bodyParser from "body-parser";
+import jwt from "jsonwebtoken";
+import bcrypt from "bcrypt";
+
+const app = express();
+app.use(bodyParser.json());
+
+const JWT_SECRET = "supersecretkey"; // In production, use environment variable
+
+// ------------------------------------------------------------------------------------------
+// 🧾 MOCK DATABASE (users & accounts)
+let users = [
+  { id: 1, username: "alice", passwordHash: bcrypt.hashSync("alice123", 10) },
+  { id: 2, username: "bob", passwordHash: bcrypt.hashSync("bob123", 10) },
+];
+
+let accounts = [
+  { id: 1, userId: 1, balance: 1000 },
+  { id: 2, userId: 2, balance: 500 },
+];
+
+// ------------------------------------------------------------------------------------------
+// 🧩 AUTHENTICATION HELPERS
+// ------------------------------------------------------------------------------------------
+function generateToken(user) {
+  return jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, {
+    expiresIn: "1h",
+  });
+}
+
+// Middleware to protect routes
+function authenticateToken(req, res, next) {
+  const authHeader = req.headers["authorization"];
+  const token = authHeader && authHeader.split(" ")[1]; // Bearer TOKEN
+  if (!token) return res.status(401).json({ message: "Token required" });
+
+  jwt.verify(token, JWT_SECRET, (err, user) => {
+    if (err) return res.status(403).json({ message: "Invalid token" });
+    req.user = user; // attach decoded user info
+    next();
+  });
+}
+
+// ------------------------------------------------------------------------------------------
+// 🔑 AUTH ROUTES
+// ------------------------------------------------------------------------------------------
+
+// Login route - returns JWT
+app.post("/api/login", async (req, res) => {
+  const { username, password } = req.body;
+  const user = users.find((u) => u.username === username);
+  if (!user) return res.status(401).json({ message: "Invalid credentials" });
+
+  const match = await bcrypt.compare(password, user.passwordHash);
+  if (!match) return res.status(401).json({ message: "Invalid credentials" });
+
+  const token = generateToken(user);
+  res.json({ token });
+});
+
+// ------------------------------------------------------------------------------------------
+// 💳 BANKING ROUTES (Protected)
+// ------------------------------------------------------------------------------------------
+
+// Get logged-in user's account
+app.get("/api/account", authenticateToken, (req, res) => {
+  const account = accounts.find((acc) => acc.userId === req.user.id);
+  if (!account) return res.status(404).json({ message: "Account not found" });
+  res.json(account);
+});
+
+// Transfer money to another account
+app.post("/api/transfer", authenticateToken, (req, res) => {
+  const { toUserId, amount } = req.body;
+  const senderAccount = accounts.find((acc) => acc.userId === req.user.id);
+  const receiverAccount = accounts.find((acc) => acc.userId === toUserId);
+
+  // Validations
+  if (!senderAccount || !receiverAccount)
+    return res.status(404).json({ message: "Sender or receiver not found" });
+  if (amount <= 0)
+    return res.status(400).json({ message: "Transfer amount must be positive" });
+  if (senderAccount.balance < amount)
+    return res.status(400).json({ message: "Insufficient balance" });
+
+  // Perform transfer
+  senderAccount.balance -= amount;
+  receiverAccount.balance += amount;
+
+  res.json({
+    message: "Transfer successful",
+    from: senderAccount,
+    to: receiverAccount,
+  });
+});
+
+// ------------------------------------------------------------------------------------------
+// 🚀 START SERVER
+// ------------------------------------------------------------------------------------------
+const PORT = 3000;
+app.listen(PORT, () =>
+  console.log(`✅ Secure Banking API running at http://localhost:${PORT}`)
+);
+
+
+/********************************************************************************************
+ 🧪 TESTING THE API
+********************************************************************************************/
+
+/*
+1️⃣ Login to get JWT:
+POST http://localhost:3000/api/login
+Body:
+{
+  "username": "alice",
+  "password": "alice123"
+}
+
+Response:
+{
+  "token": "JWT_TOKEN_HERE"
+}
+
+2️⃣ Get your account (authenticated):
+GET http://localhost:3000/api/account
+Headers:
+Authorization: Bearer JWT_TOKEN_HERE
+
+3️⃣ Transfer money:
+POST http://localhost:3000/api/transfer
+Headers:
+Authorization: Bearer JWT_TOKEN_HERE
+Body:
+{
+  "toUserId": 2,
+  "amount": 100
+}
+
+Response:
+{
+  "message": "Transfer successful",
+  "from": { id: 1, userId: 1, balance: 900 },
+  "to": { id: 2, userId: 2, balance: 600 }
+}
+*/
