@@ -1,0 +1,106 @@
+/********************************************************************************************
+ 🛠️ EXPRESS MIDDLEWARE FOR LOGGING AND BEARER TOKEN AUTHENTICATION
+********************************************************************************************/
+
+/*
+📦 Install dependencies:
+npm install express jsonwebtoken body-parser
+*/
+
+import express from "express";
+import bodyParser from "body-parser";
+import jwt from "jsonwebtoken";
+
+const app = express();
+app.use(bodyParser.json());
+
+const JWT_SECRET = "supersecretkey"; // Use env variable in production
+
+// ------------------------------------------------------------------------------------------
+// 1️⃣ LOGGING MIDDLEWARE
+// Logs method, URL, and timestamp of each request
+// ------------------------------------------------------------------------------------------
+function logger(req, res, next) {
+  const timestamp = new Date().toISOString();
+  console.log(`[${timestamp}] ${req.method} ${req.originalUrl}`);
+  next(); // pass control to next middleware/route
+}
+
+// Apply logging middleware globally
+app.use(logger);
+
+// ------------------------------------------------------------------------------------------
+// 2️⃣ BEARER TOKEN AUTHENTICATION MIDDLEWARE
+// Validates JWT token in Authorization header
+// ------------------------------------------------------------------------------------------
+function authenticateToken(req, res, next) {
+  const authHeader = req.headers["authorization"];
+  if (!authHeader) return res.status(401).json({ message: "Authorization header missing" });
+
+  const token = authHeader.split(" ")[1]; // Expecting 'Bearer TOKEN'
+  if (!token) return res.status(401).json({ message: "Token missing" });
+
+  jwt.verify(token, JWT_SECRET, (err, user) => {
+    if (err) return res.status(403).json({ message: "Invalid or expired token" });
+    req.user = user; // attach decoded user info to request
+    next(); // pass control to protected route
+  });
+}
+
+// ------------------------------------------------------------------------------------------
+// 3️⃣ MOCK DATA / ROUTES
+// ------------------------------------------------------------------------------------------
+
+// Simple public route
+app.get("/public", (req, res) => {
+  res.json({ message: "This is a public route, no auth needed" });
+});
+
+// Protected route
+app.get("/protected", authenticateToken, (req, res) => {
+  res.json({ message: "Protected route accessed", user: req.user });
+});
+
+// Login route to get JWT
+app.post("/login", (req, res) => {
+  const { username } = req.body;
+  if (!username) return res.status(400).json({ message: "Username required" });
+
+  // In real app, validate password & fetch user from DB
+  const user = { id: 1, username }; 
+  const token = jwt.sign(user, JWT_SECRET, { expiresIn: "1h" });
+  res.json({ token });
+});
+
+// ------------------------------------------------------------------------------------------
+// 4️⃣ START SERVER
+// ------------------------------------------------------------------------------------------
+const PORT = 3000;
+app.listen(PORT, () => console.log(`✅ Server running on http://localhost:${PORT}`));
+
+/********************************************************************************************
+ 🧪 TESTING
+
+1️⃣ Login to get JWT:
+POST http://localhost:3000/login
+Body: { "username": "alice" }
+
+Response:
+{
+  "token": "JWT_TOKEN_HERE"
+}
+
+2️⃣ Access protected route:
+GET http://localhost:3000/protected
+Headers:
+Authorization: Bearer JWT_TOKEN_HERE
+
+Response:
+{
+  "message": "Protected route accessed",
+  "user": { "id": 1, "username": "alice" }
+}
+
+3️⃣ Access public route (no token needed):
+GET http://localhost:3000/public
+*/
