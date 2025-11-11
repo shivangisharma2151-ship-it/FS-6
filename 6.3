@@ -1,0 +1,157 @@
+/********************************************************************************************
+ 💳 ACCOUNT TRANSFER SYSTEM — Node.js + Express
+********************************************************************************************/
+
+/*
+📦 Install Dependencies:
+  npm install express body-parser
+*/
+
+import express from "express";
+import bodyParser from "body-parser";
+
+const app = express();
+app.use(bodyParser.json());
+
+// ------------------------------------------------------------------------------------------
+// 🧾 MOCK DATABASE
+// In a real app, this would be a DB (MongoDB, PostgreSQL, MySQL, etc.)
+// ------------------------------------------------------------------------------------------
+
+let accounts = [
+  { id: 1, name: "Alice", balance: 1000 },
+  { id: 2, name: "Bob", balance: 500 },
+  { id: 3, name: "Charlie", balance: 200 },
+];
+
+// ------------------------------------------------------------------------------------------
+// 🧠 UTILITY FUNCTIONS
+// ------------------------------------------------------------------------------------------
+
+function findAccount(id) {
+  return accounts.find((acc) => acc.id === Number(id));
+}
+
+function updateBalance(id, newBalance) {
+  const acc = findAccount(id);
+  if (acc) acc.balance = newBalance;
+}
+
+// ------------------------------------------------------------------------------------------
+// 🧮 API ROUTES
+// ------------------------------------------------------------------------------------------
+
+// Get all accounts
+app.get("/api/accounts", (req, res) => {
+  res.json(accounts);
+});
+
+// Get single account
+app.get("/api/accounts/:id", (req, res) => {
+  const account = findAccount(req.params.id);
+  if (!account) return res.status(404).json({ message: "Account not found" });
+  res.json(account);
+});
+
+// Transfer money between accounts
+app.post("/api/transfer", (req, res) => {
+  const { fromId, toId, amount } = req.body;
+
+  // ✅ Basic validation
+  if (!fromId || !toId || !amount)
+    return res.status(400).json({ message: "fromId, toId and amount are required" });
+
+  if (fromId === toId)
+    return res.status(400).json({ message: "Cannot transfer to the same account" });
+
+  const sender = findAccount(fromId);
+  const receiver = findAccount(toId);
+
+  if (!sender || !receiver)
+    return res.status(404).json({ message: "Sender or receiver not found" });
+
+  if (amount <= 0)
+    return res.status(400).json({ message: "Transfer amount must be positive" });
+
+  // ✅ Check sufficient balance
+  if (sender.balance < amount)
+    return res.status(400).json({ message: "Insufficient balance" });
+
+  // ✅ Perform transfer (atomic in real DB)
+  sender.balance -= amount;
+  receiver.balance += amount;
+
+  console.log(`💸 Transfer: ${amount} from ${sender.name} → ${receiver.name}`);
+
+  return res.json({
+    message: "Transfer successful",
+    from: { id: sender.id, name: sender.name, balance: sender.balance },
+    to: { id: receiver.id, name: receiver.name, balance: receiver.balance },
+  });
+});
+
+// ------------------------------------------------------------------------------------------
+// 🧾 BALANCE VALIDATION ENDPOINT (optional)
+// ------------------------------------------------------------------------------------------
+app.post("/api/validate-balance", (req, res) => {
+  const { accountId, amount } = req.body;
+  const account = findAccount(accountId);
+  if (!account) return res.status(404).json({ message: "Account not found" });
+
+  if (account.balance < amount) {
+    return res.status(400).json({
+      message: `Insufficient balance. Current: ${account.balance}`,
+      valid: false,
+    });
+  }
+
+  res.json({ message: "Sufficient balance", valid: true });
+});
+
+// ------------------------------------------------------------------------------------------
+// 🚀 START SERVER
+// ------------------------------------------------------------------------------------------
+const PORT = 3000;
+app.listen(PORT, () =>
+  console.log(`✅ Account Transfer API running at http://localhost:${PORT}`)
+);
+
+
+/********************************************************************************************
+ 🧪 TEST API USING CURL / POSTMAN
+********************************************************************************************/
+/*
+1️⃣ Get all accounts:
+   GET http://localhost:3000/api/accounts
+
+2️⃣ Transfer money:
+   POST http://localhost:3000/api/transfer
+   Body (JSON):
+   {
+     "fromId": 1,
+     "toId": 2,
+     "amount": 200
+   }
+
+3️⃣ Validate balance:
+   POST http://localhost:3000/api/validate-balance
+   Body (JSON):
+   {
+     "accountId": 1,
+     "amount": 1500
+   }
+*/
+
+/********************************************************************************************
+ ⚙️ SAMPLE OUTPUT
+********************************************************************************************/
+/*
+💸 Transfer: 200 from Alice → Bob
+
+Response:
+{
+  "message": "Transfer successful",
+  "from": { "id": 1, "name": "Alice", "balance": 800 },
+  "to": { "id": 2, "name": "Bob", "balance": 700 }
+}
+*/
